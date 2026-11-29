@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
@@ -55,7 +56,7 @@
 @layer base {
   * { @apply border-border outline-ring/50; }
   html, body { min-height: 100%; }
-  body { @apply bg-background text-foreground; margin: 0; font-family: Arial, "Segoe UI", sans-serif; }
+  body { @apply bg-background text-foreground; margin: 0; font-family: "Vazirmatn", "Noto Sans Arabic", "Segoe UI", sans-serif; }
   button, textarea { font: inherit; }
   button { color: inherit; }
 }
