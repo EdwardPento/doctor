@@ -135,7 +135,7 @@ export function DoctorWorkspace() {
   }
 
   return (
-    <main className="doctor-shell" dir={locale === 'fa' ? 'rtl' : 'ltr'}>
+    <main className="doctor-shell" lang={locale} dir={locale === 'fa' ? 'rtl' : 'ltr'}>
       {sidebarOpen && <aside className="sidebar">
         <div className="brand-row">
           <div className="brand-mark"><AudioLines size={21} strokeWidth={2.1} /></div>
