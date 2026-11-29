@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import urlparse
 
@@ -8,6 +10,10 @@ import httpx
 
 class OllamaUnavailable(RuntimeError):
     """Raised when the local Ollama service cannot be reached."""
+
+
+class OllamaModelNotFound(OllamaUnavailable):
+    """Raised when the selected model is not installed in Ollama."""
 
 
 class OllamaProvider:
@@ -27,6 +33,10 @@ class OllamaProvider:
                 if not isinstance(payload, dict):
                     raise ValueError("Ollama returned a non-object response.")
                 return payload
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404 and path == "/api/chat":
+                raise OllamaModelNotFound("Selected model was not found in Ollama. Install it and retry.") from exc
+            raise OllamaUnavailable("Ollama is unavailable. Start Ollama and retry.") from exc
         except (httpx.HTTPError, ValueError) as exc:
             raise OllamaUnavailable("Ollama is unavailable. Start Ollama and retry.") from exc
 
@@ -52,14 +62,61 @@ class OllamaProvider:
             if isinstance(model, dict) and isinstance(model.get("name"), str)
         ]
 
-    async def chat(self, model: str, messages: list[dict[str, str]]) -> str:
+    async def chat(
+        self,
+        model: str,
+        messages: list[dict[str, str]],
+        *,
+        options: dict[str, Any] | None = None,
+    ) -> str:
         payload = await self._request(
             "POST",
             "/api/chat",
-            json={"model": model, "messages": messages, "stream": False},
+            json={"model": model, "messages": messages, "stream": False, "options": options or {}},
         )
         message = payload.get("message")
         answer = message.get("content") if isinstance(message, dict) else None
         if not isinstance(answer, str):
             raise OllamaUnavailable("Ollama returned an unexpected response.")
         return answer
+
+    async def stream_chat(
+        self,
+        model: str,
+        messages: list[dict[str, str]],
+        *,
+        options: dict[str, Any] | None = None,
+    ) -> AsyncIterator[str]:
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                async with client.stream(
+                    "POST",
+                    f"{self.base_url}/api/chat",
+                    json={"model": model, "messages": messages, "stream": True, "options": options or {}},
+                ) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        if not line:
+                            continue
+                        payload = json.loads(line)
+                        if not isinstance(payload, dict):
+                            raise OllamaUnavailable("Ollama returned an unexpected stream event.")
+                        error = payload.get("error")
+                        if isinstance(error, str):
+                            if "not found" in error.lower():
+                                raise OllamaModelNotFound("Selected model was not found in Ollama. Install it and retry.")
+                            raise OllamaUnavailable("Ollama could not complete this request.")
+                        message = payload.get("message")
+                        token = message.get("content") if isinstance(message, dict) else None
+                        if isinstance(token, str) and token:
+                            yield token
+                        if payload.get("done") is True:
+                            break
+        except OllamaUnavailable:
+            raise
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                raise OllamaModelNotFound("Selected model was not found in Ollama. Install it and retry.") from exc
+            raise OllamaUnavailable("Ollama is unavailable. Start Ollama and retry.") from exc
+        except (httpx.HTTPError, ValueError) as exc:
+            raise OllamaUnavailable("Ollama is unavailable. Start Ollama and retry.") from exc
