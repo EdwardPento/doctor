@@ -10,6 +10,15 @@
 # production
 /build
 
+# Python desktop application
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/desktop/dist/
+/desktop/build/
+/desktop/*.spec
+
 # debug
 npm-debug.log*
 yarn-debug.log*
